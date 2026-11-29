@@ -9,7 +9,10 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
 import xmasevent.com.misty.XMasMisty;
+import xmasevent.com.misty.games.presenthunt.PresentHuntManager;
+import xmasevent.com.misty.games.presenthunt.PresentHuntRotation;
 
 
 public class TournamentManager
@@ -60,14 +63,16 @@ public class TournamentManager
             currentPhase = TournamentPhase.WAITING;
             return;
         }// end if
-        currentGame = winningGame;
 
-        server.getPlayerList().broadcastSystemMessage(Component.literal("Preparing " + currentGame + "!"),false);
+
+        server.getPlayerList().broadcastSystemMessage(Component.literal("Preparing " + winningGame + "!"),false);
         startGame(server,winningGame);
     }// end onVotingFinished method
 
     public static void finishCurrentGame(MinecraftServer server)
     {
+        server.getPlayerList().broadcastSystemMessage(
+                Component.literal("DEBUG: finishCurrentGame() called. Current game: " + currentGame),false);
         if (currentGame == null)
         {
             server.getPlayerList().broadcastSystemMessage(Component.literal("ERROR: There is no game currently running"),false);
@@ -121,22 +126,34 @@ public class TournamentManager
 
         if (starter == null)
         {
-            server.getPlayerList().broadcastSystemMessage(Component.literal("ERROR: game not registered"),false);
+            server.getPlayerList().broadcastSystemMessage(Component.literal("ERROR: There is no game registered!"),false);
             return;
         }// end if
+
         currentGame = gameName;
-        currentPhase = TournamentPhase.PLAYING;
-        starter.start(server);
+        currentPhase = TournamentPhase.WAITING;
+
+        boolean started = starter.start(server);
+
+        if (!started)
+        {
+            currentGame = null;
+            currentPhase = TournamentPhase.WAITING;
+
+            server.getPlayerList().broadcastSystemMessage(Component.literal("Failed to start :("),false);
+        }
     }// end startGame method
 
     public static void endTournament(MinecraftServer server)
     {
+        server.getPlayerList().broadcastSystemMessage(Component.literal("DEBUG: endTournament() was called"),false);
         tournamentRunning = false;
         currentPhase = TournamentPhase.ENDED;
         currentGame = null;
 
         TournamentLeaderboard.announceStandings(server);
         TournamentLeaderboard.announceWinner(server);
+        TournamentLeaderboard.announceFinalists(server);
 
         server.getPlayerList().broadcastSystemMessage(Component.literal("The tournament has ended"),false);
     }// end endTournament method
@@ -150,7 +167,7 @@ public class TournamentManager
 
     public static void registerAllGames()
     {
-
+        registerTournamentGame("presenthunt", server -> PresentHuntManager.start(server),"Present Hunt",new BlockPos(10,64,10), Blocks.CONCRETE.red());
     }// end registerAllGames method
 
     public static String getTournamentStatus()
@@ -223,4 +240,40 @@ public class TournamentManager
         return PLAYED_GAMES.contains(currentGame);
     }// end hasGameBeenPlayed
 
+
+    public static void resetTournament(MinecraftServer server)
+    {
+
+        XMasMisty.COUNTDOWN.stop();
+
+
+        PresentHuntManager.stop(server);
+
+
+        GameVotingManager.resetVoting(server);
+
+
+        tournamentRunning = false;
+        currentGame = null;
+        currentPhase = TournamentPhase.NOT_STARTED;
+
+        PLAYED_GAMES.clear();
+
+
+        PresentHuntRotation.resetRotation();
+
+
+        var scoreboard = server.getScoreboard();
+        var objective = scoreboard.getObjective("tournament");
+
+        if (objective != null)
+        {
+            scoreboard.removeObjective(objective);
+        }// end if
+
+        TournamentLeaderboard.createLeaderBoard(server);
+
+        server.getPlayerList().broadcastSystemMessage(
+                Component.literal("The tournament has been completely reset!"),false);
+    }// end resetTournament method
 }// end class

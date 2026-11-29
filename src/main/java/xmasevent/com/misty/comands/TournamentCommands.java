@@ -11,6 +11,7 @@ import net.minecraft.server.permissions.Permissions;
 import xmasevent.com.misty.XMasMisty;
 import xmasevent.com.misty.tournament.teams.TeamManager;
 import java.util.Map;
+import xmasevent.com.misty.tournament.TournamentManager;
 
 public class TournamentCommands {
 
@@ -85,6 +86,33 @@ public class TournamentCommands {
                                                 context.getSource().sendSuccess(() -> Component.literal("Added " + player + " to " +TeamManager.TEAMS.get(team) + "!"),true);
 
                                                 return 1;}))));
+            dispatcher.register(
+                    Commands.literal("starttournament")
+                            .requires(source -> source.permissions()
+                                    .hasPermission(Permissions.COMMANDS_MODERATOR))
+                            .executes(context -> {
+
+                                TournamentManager.startTournament(
+                                        context.getSource().getServer()
+                                );
+
+                                return 1;
+                            })
+            );
+
+            dispatcher.register(
+                    Commands.literal("resettournament")
+                            .requires(source -> source.permissions()
+                                    .hasPermission(Permissions.COMMANDS_MODERATOR))
+                            .executes(context -> {
+
+                                TournamentManager.resetTournament(
+                                        context.getSource().getServer()
+                                );
+
+                                return 1;
+                            })
+            );
         });
 
     }// end register method

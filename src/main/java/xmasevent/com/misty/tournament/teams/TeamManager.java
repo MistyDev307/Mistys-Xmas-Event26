@@ -14,11 +14,8 @@ public class TeamManager {
     public static final Map<String, String> TEAMS = Map.of(
             "red", "Red",
             "blue", "Blue",
-            "black", "Black",
             "green", "Green",
             "purple", "Purple",
-            "white", "White",
-            "pink", "Pink",
             "yellow", "Yellow",
             "orange", "Orange");
 
@@ -51,7 +48,7 @@ public class TeamManager {
             return false;
         }
 
-        if (playerTeam.getPlayers().size() >= 4) {
+        if (playerTeam.getPlayers().size() >= 3) {
             return false;
         }
 

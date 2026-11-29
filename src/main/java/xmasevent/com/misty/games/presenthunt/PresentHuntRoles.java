@@ -56,4 +56,14 @@ public class PresentHuntRoles
         HIDERS.clear();
         ELIMINATED.clear();
     }// end clearRoles method
+
+    public static boolean hasSeekersRemaining()
+    {
+        return !SEEKERS.isEmpty();
+    }// end hasSeekersRemaining method
+
+    public static void removeSeeker(UUID playerUUID)
+    {
+        SEEKERS.remove(playerUUID);
+    }// end removeSeeker method
 }// end class

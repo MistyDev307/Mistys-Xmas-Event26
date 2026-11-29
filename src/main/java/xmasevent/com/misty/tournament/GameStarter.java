@@ -4,5 +4,5 @@ import net.minecraft.server.MinecraftServer;
 
 public interface GameStarter
 {
-    void start(MinecraftServer server);
+    boolean start(MinecraftServer server);
 }

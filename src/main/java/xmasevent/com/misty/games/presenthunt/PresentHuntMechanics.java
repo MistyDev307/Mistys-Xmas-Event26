@@ -20,13 +20,14 @@ public class PresentHuntMechanics
             return false;
         }// end if
 
+        PresentHuntManager.awardSeekerPoints(server,attacker);
+        PresentHuntManager.awardHiderSurvival(server,target.getUUID(), false);
         target.setGameMode(GameType.SPECTATOR);
-
         PresentHuntRoles.eliminateHider(target.getUUID());
 
         if (!PresentHuntRoles.hasHidersRemaining())
         {
-            PresentHuntManager.endRound(server,true);
+            PresentHuntManager.endRound(server,true,false);
         }// end if
 
         return true;

@@ -235,7 +235,7 @@ public class GameVotingManager
     {
         PLAYER_VOTES.clear();
         announceVotingOptions(server);
-        XMasMisty.COUNTDOWN.start(server,seconds,"Voting ends in:", completedServer -> endVoting(completedServer));
+        XMasMisty.COUNTDOWN.start(server,seconds,"Voting ends in",TournamentManager::onVotingFinished);
     }// end startingVoting method
 
     public static boolean hasAvailableGames()
@@ -249,4 +249,26 @@ public class GameVotingManager
         }// end for
         return false;
     }// end hasAvailableGames method
+
+    public static void resetVoting(MinecraftServer server)
+    {
+        votingActive = false;
+        PLAYER_VOTES.clear();
+
+        for (VotingPlatform platform : VOTING_PLATFORMS.values())
+        {
+            platform.available = true;
+
+
+            for (int x = 0; x < 5; x++)
+            {
+                for (int z = 0; z < 5; z++)
+                {
+                    BlockPos position = platform.position.offset(x, 0, z);
+
+                    server.overworld().setBlock(position,platform.block.defaultBlockState(),3);
+                }// end for z
+            }// end for x
+        }// end for
+    }// end resetVoting method
 }// end class

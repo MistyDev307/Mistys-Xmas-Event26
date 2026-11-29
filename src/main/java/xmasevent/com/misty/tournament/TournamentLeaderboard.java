@@ -5,6 +5,8 @@ import net.minecraft.server.ServerScoreboard;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.scores.*;
 import net.minecraft.world.scores.criteria.ObjectiveCriteria;
+import xmasevent.com.misty.tournament.teams.TeamManager;
+
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -19,68 +21,16 @@ public class TournamentLeaderboard
 
         if (objective == null)
         {
-            objective = scoreboard.addObjective(
-                    "tournament",
-                    ObjectiveCriteria.DUMMY,
-                    Component.literal("Christmas Games"),
-                    ObjectiveCriteria.RenderType.INTEGER,
-                    false,
-                    null
-            );
+            objective = scoreboard.addObjective("tournament",ObjectiveCriteria.DUMMY,Component.literal("Christmas Games"),ObjectiveCriteria.RenderType.INTEGER,false,null);
         }// end if
 
-        scoreboard.setDisplayObjective(
-                DisplaySlot.SIDEBAR,
-                objective
-        );
+        scoreboard.setDisplayObjective(DisplaySlot.SIDEBAR,objective);
+        TeamManager.registerTeams(server);
 
-        PlayerTeam red = scoreboard.addPlayerTeam("red");
-        PlayerTeam blue = scoreboard.addPlayerTeam("blue");
-        PlayerTeam green = scoreboard.addPlayerTeam("green");
-        PlayerTeam purple = scoreboard.addPlayerTeam("purple");
-        PlayerTeam black = scoreboard.addPlayerTeam("black");
-        PlayerTeam white = scoreboard.addPlayerTeam("white");
-        PlayerTeam pink = scoreboard.addPlayerTeam("pink");
-        PlayerTeam yellow = scoreboard.addPlayerTeam("yellow");
-        PlayerTeam orange = scoreboard.addPlayerTeam("orange");
-
-        red.setDisplayName(Component.literal("Red"));
-        red.setColor(Optional.of(TeamColor.RED));
-
-        blue.setDisplayName(Component.literal("Blue"));
-        blue.setColor(Optional.of(TeamColor.BLUE));
-
-        green.setDisplayName(Component.literal("Green"));
-        green.setColor(Optional.of(TeamColor.GREEN));
-
-        purple.setDisplayName(Component.literal("Purple"));
-        purple.setColor(Optional.of(TeamColor.DARK_PURPLE));
-
-        black.setDisplayName(Component.literal("Black"));
-        black.setColor(Optional.of(TeamColor.BLACK));
-
-        white.setDisplayName(Component.literal("White"));
-        white.setColor(Optional.of(TeamColor.WHITE));
-
-        pink.setDisplayName(Component.literal("Pink"));
-        pink.setColor(Optional.of(TeamColor.LIGHT_PURPLE));
-
-        yellow.setDisplayName(Component.literal("Yellow"));
-        yellow.setColor(Optional.of(TeamColor.YELLOW));
-
-        orange.setDisplayName(Component.literal("Orange"));
-        orange.setColor(Optional.of(TeamColor.GOLD));
-
-
-        initialiseTeamScore(scoreboard, objective, "Red");
-        initialiseTeamScore(scoreboard, objective, "Blue");
-        initialiseTeamScore(scoreboard, objective, "Green");
-        initialiseTeamScore(scoreboard, objective, "Purple");
-        initialiseTeamScore(scoreboard, objective, "Black");
-        initialiseTeamScore(scoreboard, objective, "White");
-        initialiseTeamScore(scoreboard, objective, "Pink");
-        initialiseTeamScore(scoreboard, objective, "Yellow");
-        initialiseTeamScore(scoreboard, objective, "Orange");
+        for (String  teamName : TeamManager.TEAMS.keySet())
+        {
+            initialiseTeamScore(scoreboard,objective,teamName);
+        }// end for
     }// end createLeaderBoard method
 
     private static void initialiseTeamScore(ServerScoreboard scoreboard,Objective objective,String teamName)
@@ -139,19 +89,12 @@ public class TournamentLeaderboard
             return teamStandings;
         }// end if
 
-        String[] teams =
-                {
-                        "Red", "Blue", "Green",
-                        "Purple", "Black", "White",
-                        "Pink", "Yellow", "Orange"
-                };
-
-        for (String team : teams)
+        for (String team : TeamManager.TEAMS.keySet())
         {
             int score = getTeamScore(server, team);
-
-            teamStandings.add(new TeamStanding(team, score, 0));
-        }// end for
+            String displayName = TeamManager.TEAMS.get(team);
+            teamStandings.add(new TeamStanding(displayName,score,0));
+        }
 
         teamStandings.sort(Comparator.comparingInt(TeamStanding::score).reversed());
 
@@ -214,6 +157,20 @@ public class TournamentLeaderboard
         return winners;
     }// end getWinningTeams method
 
+    public static List<String> getTopTwoTeamKeys(MinecraftServer server)
+    {
+        List<String> teams = new ArrayList<>(TeamManager.TEAMS.keySet());
+
+        teams.sort(Comparator.comparingInt((String teamName) -> getTeamScore(server, teamName)).reversed());
+
+        if (teams.size() < 2)
+        {
+            return new ArrayList<>();
+        }// end if
+
+        return new ArrayList<>(teams.subList(0, 2));
+    }// end getTopTwoTeamKeys method
+
     public static void announceWinner(MinecraftServer server)
     {
         List<String> winners = getWinningTeams(server);
@@ -241,4 +198,22 @@ public class TournamentLeaderboard
 
         server.getPlayerList().broadcastSystemMessage(Component.literal("================================"),false);
     }// end announceWinner method
+
+    public static void announceFinalists(MinecraftServer server)
+    {
+        List<TeamStanding> standings = getTeamStandings(server);
+
+        if (standings.size() < 2)
+        {
+            return;
+        }// end if
+
+        TeamStanding first = standings.get(0);
+        TeamStanding second = standings.get(1);
+
+        server.getPlayerList().broadcastSystemMessage(Component.literal("===== SNOWBALL SHOWDOWN FINALISTS ====="),false);
+        server.getPlayerList().broadcastSystemMessage(Component.literal("1st place: " + first.teamName),false);
+        server.getPlayerList().broadcastSystemMessage(Component.literal("2nd place: " + second.teamName),false);
+        server.getPlayerList().broadcastSystemMessage(Component.literal("These two teams qualify for SNOWBALL SHOWDOWN!"),false);
+    }// end announceFinalists method
 }// end class

@@ -6,11 +6,8 @@ public class PresentHuntRotation
             {
                     "red",
                     "blue",
-                    "black",
                     "green",
                     "purple",
-                    "white",
-                    "pink",
                     "yellow",
                     "orange"
             };
@@ -32,4 +29,8 @@ public class PresentHuntRotation
         }// end if
     }// end advanceRotaion mehtod
 
+    public static void resetRotation()
+    {
+        currentIndex = 0;
+    }// end resetRotation method
 }// end class
