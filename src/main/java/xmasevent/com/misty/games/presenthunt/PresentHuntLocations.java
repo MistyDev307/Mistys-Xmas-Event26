@@ -19,6 +19,8 @@ public class PresentHuntLocations
         seekerSpawnCage = position;
     }// end setSeekerSpawn method
 
+    private static BlockPos explorationSpawn;
+
     public static void setSeekerReleaseSpawn(BlockPos position)
     {
         SeekerReleaseSpawn = position;
@@ -38,5 +40,15 @@ public class PresentHuntLocations
     {
         return SeekerReleaseSpawn;
     }// end getSeekerReleaseSpawn method
+
+    public static void setExplorationSpawn(BlockPos position)
+    {
+        explorationSpawn = position;
+    }// end setExplorationSpawn method
+
+    public static BlockPos getExplorationSpawn()
+    {
+        return explorationSpawn;
+    }// end getExplorationSpawn method
 }// end class
 

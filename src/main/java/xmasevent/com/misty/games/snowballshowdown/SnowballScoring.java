@@ -1,7 +1,10 @@
 package xmasevent.com.misty.games.snowballshowdown;
 
+import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.world.scores.PlayerTeam;
 import xmasevent.com.misty.tournament.teams.TeamManager;
 
 public class SnowballScoring
@@ -18,7 +21,7 @@ public class SnowballScoring
         if (winningTeam.equals(SnowballShowdownManager.getTeamOne()))
         {
             SnowballShowdownManager.addTeamOneRoundWin();
-        }//end if
+        }// end if
         else if (winningTeam.equals(SnowballShowdownManager.getTeamTwo()))
         {
             SnowballShowdownManager.addTeamTwoRoundWin();
@@ -27,18 +30,48 @@ public class SnowballScoring
         {
             return;
         }// end else
+
         int teamOneWins = SnowballShowdownManager.getTeamOneRoundWins();
         int teamTwoWins = SnowballShowdownManager.getTeamTwoRoundWins();
 
-        server.getPlayerList().broadcastSystemMessage(
-                Component.literal("§6Snowball Showdown: §c" +
-                                TeamManager.TEAMS.get(SnowballShowdownManager.getTeamOne()) +
-                                " §f" + teamOneWins + " - " + teamTwoWins + " §b" +
-                                TeamManager.TEAMS.get(SnowballShowdownManager.getTeamTwo())), false);
+        String teamOneKey = SnowballShowdownManager.getTeamOne();
+        String teamTwoKey = SnowballShowdownManager.getTeamTwo();
 
-        if (teamOneWins >= WINS_REQUIRED || teamTwoWins >= WINS_REQUIRED)
+        PlayerTeam teamOne = server.getScoreboard().getPlayerTeam(teamOneKey);
+        PlayerTeam teamTwo = server.getScoreboard().getPlayerTeam(teamTwoKey);
+
+        MutableComponent teamOneName = Component.literal(TeamManager.TEAMS.get(teamOneKey));
+        MutableComponent teamTwoName = Component.literal(TeamManager.TEAMS.get(teamTwoKey));
+
+        if (teamOne != null)
         {
-            SnowballShowdownManager.endMatch(server,winningTeam)
+            teamOne.getColor().ifPresent(color ->teamOneName.withColor(color.textColor()));
         }// end if
-    }//end awardRoundWin method
+
+        if (teamTwo != null)
+        {
+            teamTwo.getColor().ifPresent(color ->teamTwoName.withColor(color.textColor()));
+        }// end if
+
+        Component message = Component.literal("Snowball Showdown: ")
+                .withStyle(net.minecraft.ChatFormatting.GOLD)
+                .append(teamOneName)
+                .append(Component.literal(" " + teamOneWins + " - " + teamTwoWins + " "))
+                .append(teamTwoName);
+
+        server.getPlayerList().broadcastSystemMessage(message, false);
+
+        if (teamOneWins >= WINS_REQUIRED)
+        {
+            SnowballShowdownManager.endMatch(server, teamOneKey);
+        }// end if
+        else if (teamTwoWins >= WINS_REQUIRED)
+        {
+            SnowballShowdownManager.endMatch(server, teamTwoKey);
+        }// end else if
+        else
+        {
+            SnowballShowdownManager.endRound(server);
+        }// end else
+    }// end method
 }// end class

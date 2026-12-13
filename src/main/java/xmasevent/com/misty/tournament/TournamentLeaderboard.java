@@ -11,6 +11,9 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
+import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.server.level.ServerPlayer;
+import java.util.Map;
 
 public class TournamentLeaderboard
 {
@@ -18,6 +21,13 @@ public class TournamentLeaderboard
     {
         ServerScoreboard scoreboard = server.getScoreboard();
         Objective objective = scoreboard.getObjective("tournament");
+
+        PlayerTeam oldTeam = scoreboard.getPlayerTeam("orange");
+        if (oldTeam != null)
+        {
+            scoreboard.removePlayerTeam(oldTeam);
+        }// end if
+        scoreboard.resetSinglePlayerScore(ScoreHolder.forNameOnly("orange"), objective);
 
         if (objective == null)
         {
@@ -39,25 +49,84 @@ public class TournamentLeaderboard
         score.set(0);
     }// end initialiseTeamScore
 
+    public static void initialiseIndividualScore(
+            ServerScoreboard scoreboard,
+            Objective objective,
+            String playerName)
+    {
+        ScoreAccess score = scoreboard.getOrCreatePlayerScore(
+                ScoreHolder.forNameOnly(playerName),
+                objective
+        );
+
+        score.set(0);
+    }
+
     public static void addPoints(Scoreboard scoreboard, Objective objective, String teamName, int points)
     {
-        ScoreAccess score = scoreboard.getOrCreatePlayerScore(ScoreHolder.forNameOnly(teamName), objective);
-        score.add(points);
-    }// end addPoints
+        int completedGames = TournamentManager.getCompletedGameCount();
 
-    public static void awardPoints(MinecraftServer server, String teamName, int points)
+        double multiplier = 1.0 + (completedGames * 0.25);
+
+        int adjustedPoints = (int) Math.round(points * multiplier);
+
+        ScoreAccess score = scoreboard.getOrCreatePlayerScore(
+                ScoreHolder.forNameOnly(teamName), objective
+        );
+
+        score.add(adjustedPoints);
+    }
+
+    public static void awardPoints(
+            MinecraftServer server,
+            String teamName,
+            int points)
     {
         ServerScoreboard scoreboard = server.getScoreboard();
 
-        Objective objective = scoreboard.getObjective("tournament");
+        Objective teamObjective = scoreboard.getObjective("tournament");
 
-        if (objective == null)
+        if (teamObjective == null)
         {
-            server.getPlayerList().broadcastSystemMessage(Component.literal("ERROR: Tournament leaderboard hasn't been created"),false);
+            server.getPlayerList().broadcastSystemMessage(
+                    Component.literal("Leaderboard objective not found!"),
+                    false
+            );
             return;
-        }// end if
-        addPoints(scoreboard, objective, teamName, points);
-    }// end awardPoints method
+        }
+
+        teamName = teamName.toLowerCase().trim();
+
+        // Award points to the team leaderboard.
+        addPoints(scoreboard, teamObjective, teamName, points);
+
+        // Apply the same multiplier to the shared individual points.
+        int completedGames = TournamentManager.getCompletedGameCount();
+        double multiplier = 1.0 + (completedGames * 0.25);
+        int adjustedPoints = (int) Math.round(points * multiplier);
+
+        // Find the registered team.
+        PlayerTeam playerTeam = scoreboard.getPlayerTeam(teamName);
+
+        if (playerTeam == null)
+        {
+            return;
+        }
+
+        // Divide the points equally between all four registered members.
+        Objective individualObjective = getIndividualObjective(scoreboard);
+
+        for (String playerName : playerTeam.getPlayers())
+        {
+            ScoreAccess score = scoreboard.getOrCreatePlayerScore(
+                    ScoreHolder.forNameOnly(playerName),
+                    individualObjective
+            );
+
+            // Four internal units equal one displayed individual point.
+            score.add(adjustedPoints);
+        }
+    }
 
     public static int getTeamScore(MinecraftServer server, String teamName)
     {
@@ -216,4 +285,157 @@ public class TournamentLeaderboard
         server.getPlayerList().broadcastSystemMessage(Component.literal("2nd place: " + second.teamName),false);
         server.getPlayerList().broadcastSystemMessage(Component.literal("These two teams qualify for SNOWBALL SHOWDOWN!"),false);
     }// end announceFinalists method
+
+    public static Objective getIndividualObjective(ServerScoreboard scoreboard)
+    {
+        Objective objective = scoreboard.getObjective("individual");
+
+        if (objective == null)
+        {
+            objective = scoreboard.addObjective(
+                    "individual",
+                    ObjectiveCriteria.DUMMY,
+                    Component.literal("Individual Scores"),
+                    ObjectiveCriteria.RenderType.INTEGER,
+                    false,
+                    null
+            );
+        }
+
+        return objective;
+    }
+
+    public static void awardIndividualPoints(
+            MinecraftServer server,
+            String playerName,
+            int points)
+    {
+        ServerScoreboard scoreboard = server.getScoreboard();
+
+        Objective objective = getIndividualObjective(scoreboard);
+
+        int completedGames = TournamentManager.getCompletedGameCount();
+        double multiplier = 1.0 + (completedGames * 0.25);
+
+        int adjustedPoints = (int) Math.round(points * multiplier);
+
+        ScoreAccess score = scoreboard.getOrCreatePlayerScore(
+                ScoreHolder.forNameOnly(playerName),
+                objective
+        );
+
+        // Store four units per point to support quarter-points.
+        score.add(adjustedPoints * 4);
+    }
+
+    public static void displayLeaderboards(CommandSourceStack source)
+    {
+        ServerScoreboard scoreboard = source.getServer().getScoreboard();
+
+        Objective teamObjective = scoreboard.getObjective("tournament");
+        Objective individualObjective = scoreboard.getObjective("individual");
+
+        if (teamObjective == null)
+        {
+            source.sendFailure(Component.literal(
+                    "The tournament leaderboard has not been created!"
+            ));
+            return;
+        }
+
+        source.sendSuccess(() -> Component.literal(
+                "§6§l===== CHRISTMAS GAMES LEADERBOARD ====="
+        ), false);
+
+        // TEAM STANDINGS
+        source.sendSuccess(() -> Component.literal(
+                "§e§lTEAM STANDINGS"
+        ), false);
+
+        List<TeamStanding> teamStandings = getTeamStandings(source.getServer());
+
+        int placement = 0;
+        int previousScore = Integer.MIN_VALUE;
+
+        for (int i = 0; i < teamStandings.size(); i++)
+        {
+            TeamStanding standing = teamStandings.get(i);
+
+            if (standing.score() != previousScore)
+            {
+                placement = i + 1;
+                previousScore = standing.score();
+            }
+
+            String teamDisplay = TeamManager.TEAMS.getOrDefault(
+                    standing.teamName(),
+                    standing.teamName()
+            );
+
+            int finalPlacement = placement;
+
+            source.sendSuccess(() -> Component.literal(
+                    "§f" + finalPlacement + ". §b" + teamDisplay +
+                            " §7- §a" + standing.score() + " points"
+            ), false);
+        }
+
+        // INDIVIDUAL STANDINGS
+        source.sendSuccess(() -> Component.literal(
+                "§e§lINDIVIDUAL STANDINGS"
+        ), false);
+
+        if (individualObjective == null)
+        {
+            source.sendSuccess(() -> Component.literal(
+                    "§7No individual scores have been recorded yet."
+            ), false);
+            return;
+        }
+
+        List<Map.Entry<String, Integer>> individualStandings = new ArrayList<>();
+
+        for (PlayerTeam team : scoreboard.getPlayerTeams())
+        {
+            for (String playerName : team.getPlayers())
+            {
+                int storedScore = scoreboard.getOrCreatePlayerScore(
+                        ScoreHolder.forNameOnly(playerName),
+                        individualObjective
+                ).get();
+
+                // Four stored units equal one displayed point.
+                individualStandings.add(
+                        Map.entry(playerName, storedScore)
+                );
+            }
+        }
+
+        individualStandings.sort(
+                Comparator.comparingInt(Map.Entry<String, Integer>::getValue)
+                        .reversed()
+        );
+
+        placement = 0;
+        previousScore = Integer.MIN_VALUE;
+
+        for (int i = 0; i < individualStandings.size(); i++)
+        {
+            Map.Entry<String, Integer> entry = individualStandings.get(i);
+
+            if (entry.getValue() != previousScore)
+            {
+                placement = i + 1;
+                previousScore = entry.getValue();
+            }
+
+            int finalPlacement = placement;
+            double displayedScore = entry.getValue() / 4.0;
+
+            source.sendSuccess(() -> Component.literal(
+                    "§f" + finalPlacement + ". §b" + entry.getKey() +
+                            " §7- §a" + displayedScore + " points"
+            ), false);
+        }
+    }
 }// end class

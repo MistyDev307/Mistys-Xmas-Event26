@@ -1,18 +1,28 @@
 package xmasevent.com.misty.tournament;
 
+import net.minecraft.client.telemetry.TelemetryProperty;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
+import java.util.*;
+
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.scores.PlayerTeam;
 import xmasevent.com.misty.XMasMisty;
+import xmasevent.com.misty.games.blockparty.BlockPartyManager;
 import xmasevent.com.misty.games.presenthunt.PresentHuntManager;
 import xmasevent.com.misty.games.presenthunt.PresentHuntRotation;
+import xmasevent.com.misty.games.snowballshowdown.SnowballShowdownManager;
+import xmasevent.com.misty.games.spleef.SpleefManager;
+import xmasevent.com.misty.tournament.teams.TeamManager;
+import xmasevent.com.misty.games.survivalgames.SurvivalGamesManager;
+import xmasevent.com.misty.games.capturepoint.CapturePointRoundManager;
+import xmasevent.com.misty.games.brewingcompetition.BrewingCompetitionManager;
+
 
 
 public class TournamentManager
@@ -22,6 +32,8 @@ public class TournamentManager
     private static final Map<String, GameStarter> REGISTERED_GAMES = new HashMap<>();
     private static TournamentPhase currentPhase = TournamentPhase.NOT_STARTED;
     private static final List<String> PLAYED_GAMES = new ArrayList<>();
+    private static final Map<UUID, GameType> ORIGINAL_GAME_MODES = new HashMap<>();
+
 
     public static void startTournament(MinecraftServer server)
     {
@@ -31,7 +43,10 @@ public class TournamentManager
             return;
         }// end if
         tournamentRunning = true;
+        putPlayersInAdventure(server);
         TournamentLeaderboard.createLeaderBoard(server);
+
+        MusicManager.playLobbyMusic(server);
         server.getPlayerList().broadcastSystemMessage(Component.literal("The tournament has started"),false);
 
         startNextVotingRound(server);
@@ -69,30 +84,122 @@ public class TournamentManager
         startGame(server,winningGame);
     }// end onVotingFinished method
 
+    private static void startTournamentBreak(MinecraftServer server)
+    {
+        currentPhase = TournamentPhase.BREAK;
+
+        server.getPlayerList().broadcastSystemMessage(
+                Component.literal("§6§l===== MID-EVENT BREAK ====="),
+                false
+        );
+
+        server.getPlayerList().broadcastSystemMessage(
+                Component.literal("§eThe tournament is taking a 10-minute break!"),
+                false
+        );
+
+        XMasMisty.COUNTDOWN.start(
+                server,
+                600,
+                "Event break ends in",
+                completedServer ->
+                {
+                    completedServer.getPlayerList().broadcastSystemMessage(
+                            Component.literal("§a§lTHE BREAK IS OVER!"),
+                            false
+                    );
+
+                    startNextVotingRound(completedServer);
+                }
+        );
+    }
+
     public static void finishCurrentGame(MinecraftServer server)
     {
-        server.getPlayerList().broadcastSystemMessage(
-                Component.literal("DEBUG: finishCurrentGame() called. Current game: " + currentGame),false);
         if (currentGame == null)
         {
-            server.getPlayerList().broadcastSystemMessage(Component.literal("ERROR: There is no game currently running"),false);
+            server.getPlayerList().broadcastSystemMessage(
+                    Component.literal("ERROR: There is no game currently running"),
+                    false
+            );
             return;
-        }// end if
+        }
 
-        GameVotingManager.markGamesAsPlayed(server,currentGame);
-        PLAYED_GAMES.add(currentGame);
-        TournamentLeaderboard.announceStandings(server);
+        String completedGame = currentGame;
+
+        GameVotingManager.markGamesAsPlayed(server, completedGame);
+        PLAYED_GAMES.add(completedGame);
+
         currentGame = null;
 
-        if (GameVotingManager.hasAvailableGames())
-        {
-            startNextVotingRound(server);
-        }// end if
-        else
+        // Return everyone to the lobby
+        teleportPlayersToLobby(server);
+        MusicManager.playLobbyMusic(server);
+
+        server.getPlayerList().broadcastSystemMessage(
+                Component.literal("§6The game has finished! Returning to the lobby."),
+                false
+        );
+
+        if (completedGame.equals("snowballshowdown"))
         {
             endTournament(server);
+            return;
         }
-    }// end finishCurrentGame method
+
+        if (PLAYED_GAMES.size() == 3)
+        {
+            startTournamentBreak(server);
+            return;
+        }
+
+        // Two-minute intermission before the next stage
+        XMasMisty.COUNTDOWN.start(
+                server,
+                120,
+                "Next tournament round in",
+                countdownServer ->
+                {
+                    if (GameVotingManager.hasAvailableGames())
+                    {
+                        startNextVotingRound(countdownServer);
+                    }
+                    else
+                    {
+                        countdownServer.getPlayerList().broadcastSystemMessage(
+                                Component.literal("§6All regular games are complete!"),
+                                false
+                        );
+
+                        countdownServer.getPlayerList().broadcastSystemMessage(
+                                Component.literal("§eHere are the final tournament standings:"),
+                                false
+                        );
+
+                        TournamentLeaderboard.announceStandings(countdownServer);
+
+                        countdownServer.getPlayerList().broadcastSystemMessage(
+                                Component.literal("§eThe following teams have qualified for Snowball Showdown:"),
+                                false
+                        );
+
+                        TournamentLeaderboard.announceFinalists(countdownServer);
+
+                        countdownServer.getPlayerList().broadcastSystemMessage(
+                                Component.literal("§6Preparing the Snowball Showdown finale!"),
+                                false
+                        );
+
+                        XMasMisty.COUNTDOWN.start(
+                                countdownServer,
+                                120,
+                                "Snowball Showdown starts in",
+                                countdownServer2 -> startGame(countdownServer2, "snowballshowdown")
+                        );
+                    }
+                }
+        );
+    }
 
     public static String getCurrentGame()
     {
@@ -156,6 +263,7 @@ public class TournamentManager
         TournamentLeaderboard.announceFinalists(server);
 
         server.getPlayerList().broadcastSystemMessage(Component.literal("The tournament has ended"),false);
+        restoreOriginalGameModes(server);
     }// end endTournament method
 
     public static void registerTournamentGame(String gameName, GameStarter gameStarter, String displayName, BlockPos platformPosition, Block platformBlock)
@@ -167,8 +275,69 @@ public class TournamentManager
 
     public static void registerAllGames()
     {
-        registerTournamentGame("presenthunt", server -> PresentHuntManager.start(server),"Present Hunt",new BlockPos(10,64,10), Blocks.CONCRETE.red());
-    }// end registerAllGames method
+        registerTournamentGame(
+                "presenthunt",
+                server -> PresentHuntManager.start(server),
+                "Present Hunt",
+                new BlockPos(25, -61, -2),
+                Blocks.CONCRETE.red()
+        );
+
+        registerTournamentGame(
+                "survivalgames",
+                server -> {SurvivalGamesManager.start(server);return true;},
+                "Survival Games",
+                new BlockPos(-2, -61, -28),
+                Blocks.CONCRETE.lime()
+        );
+        registerTournamentGame(
+                "capturepoint",
+                server -> {
+                    CapturePointRoundManager.start(server);
+                    return true;
+                },
+                "Capture Point",
+                new BlockPos(-2, -61, 25),
+                Blocks.CONCRETE.blue()
+        );
+
+        registerTournamentGame(
+                "spleef",
+                server -> {
+                    SpleefManager.start(server);
+                    return true;
+                },
+                "Spleef",
+                new BlockPos(-27, -61, -2),
+                Blocks.CONCRETE.yellow()
+        );
+
+        registerTournamentGame(
+                "blockparty",
+                server -> {
+                    BlockPartyManager.start(server);
+                    return true;
+                },
+                "Block Party",
+                new BlockPos(-27, -61, -28),
+                Blocks.CONCRETE.orange()
+        );
+
+        /* registerTournamentGame(
+                "brewingcompetition",
+                server -> {
+                    BrewingCompetitionManager.start(server);
+                    return BrewingCompetitionManager.isRunning();
+                },
+                "Brewing Competition",
+                new BlockPos(25, -61, -28),
+                Blocks.CONCRETE.purple()
+        );
+
+         */
+
+        registerGame("snowballshowdown", SnowballShowdownManager::start);
+    }
 
     public static String getTournamentStatus()
     {
@@ -181,6 +350,11 @@ public class TournamentManager
         {
             return "Playing " + currentGame;
         }// end game
+
+        if (currentPhase == TournamentPhase.BREAK)
+        {
+            return "Mid-event Break";
+        }
 
         return "Waiting for voters";
     }// end getTournamentStatus
@@ -201,8 +375,9 @@ public class TournamentManager
         VOTING,
         WAITING,
         PLAYING,
+        BREAK,
         ENDED
-    }// end enum
+    }
 
     public static TournamentPhase getCurrentPhase()
     {
@@ -218,6 +393,7 @@ public class TournamentManager
             case WAITING -> "Waiting";
             case PLAYING -> "Playing";
             case ENDED -> "Ended";
+            case BREAK -> "Mid-event Break";
         };// end switch
     }// end getCurrentPhaseName method
 
@@ -243,11 +419,14 @@ public class TournamentManager
 
     public static void resetTournament(MinecraftServer server)
     {
+        restoreOriginalGameModes(server);
 
         XMasMisty.COUNTDOWN.stop();
 
 
         PresentHuntManager.stop(server);
+        CapturePointRoundManager.stop();
+        SpleefManager.stop();
 
 
         GameVotingManager.resetVoting(server);
@@ -264,16 +443,130 @@ public class TournamentManager
 
 
         var scoreboard = server.getScoreboard();
+
+        // Remove team leaderboard
         var objective = scoreboard.getObjective("tournament");
 
         if (objective != null)
         {
             scoreboard.removeObjective(objective);
-        }// end if
+        }
+
+        // Remove individual leaderboard
+        var individualObjective = scoreboard.getObjective("individual");
+
+        if (individualObjective != null)
+        {
+            scoreboard.removeObjective(individualObjective);
+        }
 
         TournamentLeaderboard.createLeaderBoard(server);
 
         server.getPlayerList().broadcastSystemMessage(
                 Component.literal("The tournament has been completely reset!"),false);
     }// end resetTournament method
+
+    public static void putPlayersInAdventure(MinecraftServer server)
+    {
+        for (ServerPlayer player : server.getPlayerList().getPlayers())
+        {
+            ORIGINAL_GAME_MODES.putIfAbsent(player.getUUID(),player.gameMode.getGameModeForPlayer());
+            player.setGameMode(GameType.ADVENTURE);
+        }// end for
+    }// end putPlayersInAdventure method
+
+    private static void restoreOriginalGameModes(MinecraftServer server)
+    {
+        for (ServerPlayer player : server.getPlayerList().getPlayers())
+        {
+            GameType originalGameMode = ORIGINAL_GAME_MODES.remove(player.getUUID());
+
+            if (originalGameMode != null)
+            {
+                player.setGameMode(originalGameMode);
+            }// end if
+        }// end for
+    }// end restoreOriginalGameModes method
+
+    public static void handlePlayerJoin(ServerPlayer player)
+    {
+        if (tournamentRunning)
+        {
+            ORIGINAL_GAME_MODES.putIfAbsent(player.getUUID(),player.gameMode.getGameModeForPlayer());
+            player.setGameMode(GameType.ADVENTURE);
+        }// end if
+        else
+        {
+            GameType originalGameMode = ORIGINAL_GAME_MODES.remove(player.getUUID());
+
+            if (originalGameMode != null)
+            {
+                player.setGameMode(originalGameMode);
+            }// end if
+        }// end else
+    }// end handlePlayerJoin method
+
+    public static void finishFinale(MinecraftServer server, String winningTeam)
+    {
+        if (!"snowballshowdown".equals(currentGame))
+        {
+            return;
+        }
+
+        PLAYED_GAMES.add(currentGame);
+        currentGame = null;
+
+        tournamentRunning = false;
+        currentPhase = TournamentPhase.ENDED;
+
+        String championName = TeamManager.TEAMS.get(winningTeam);
+
+        server.getPlayerList().broadcastSystemMessage(Component.literal("§6§lTOURNAMENT CHAMPIONS!"), false);
+
+        server.getPlayerList().broadcastSystemMessage(
+                Component.literal("§eThe Christmas Games champions are §6§l" + championName + "§e!"), false);
+
+        server.getPlayerList().broadcastSystemMessage(Component.literal("The tournament has ended!"), false);
+
+        restoreOriginalGameModes(server);
+
+        for (ServerPlayer player : server.getPlayerList().getPlayers())
+        {
+            PlayerTeam playerTeam = server.getScoreboard().getPlayersTeam(player.getScoreboardName());
+
+            String playerTeamName = playerTeam == null ? null : playerTeam.getName();
+
+            if (winningTeam.equalsIgnoreCase(playerTeamName))
+            {
+                // Winners' stage
+                server.getCommands().performPrefixedCommand(
+                        server.createCommandSourceStack(),
+                        "execute as " + player.getUUID() + " in minecraft:overworld run tp @s -2.18 -50.00 -81.54 -1798.41 1.93"
+                );
+            }
+            else
+            {
+                // Audience
+                server.getCommands().performPrefixedCommand(
+                        server.createCommandSourceStack(),
+                        "execute as " + player.getUUID() + " in minecraft:overworld run tp @s -1.45 -52.00 -73.69 -1619.71 90.00"
+                );
+            }
+        }
+
+        MusicManager.playLobbyMusic(server);
+    }// end finishFinale method
+
+    private static void teleportPlayersToLobby(MinecraftServer server)
+    {
+        for (var player : server.getPlayerList().getPlayers())
+        {
+            player.teleportTo(0.5, -60, 0.5);
+        }
+    }
+
+    public static Set<String> getRegisteredGameNames()
+    {
+        return REGISTERED_GAMES.keySet();
+    }
 }// end class

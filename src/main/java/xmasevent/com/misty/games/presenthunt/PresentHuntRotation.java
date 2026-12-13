@@ -8,8 +8,7 @@ public class PresentHuntRotation
                     "blue",
                     "green",
                     "purple",
-                    "yellow",
-                    "orange"
+                    "yellow"
             };
 
     private static int currentIndex = 0;

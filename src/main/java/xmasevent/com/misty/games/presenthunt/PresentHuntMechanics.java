@@ -10,6 +10,10 @@ public class PresentHuntMechanics
 {
     public static Boolean eliminatePlayer(ServerPlayer attacker, ServerPlayer target, MinecraftServer server)
     {
+        if (!PresentHuntManager.isRoundRunning())
+        {
+            return false;
+        }
         if (!PresentHuntRoles.isSeeker(attacker.getUUID()))
         {
             return false;

@@ -16,47 +16,77 @@ public class TeamManager {
             "blue", "Blue",
             "green", "Green",
             "purple", "Purple",
-            "yellow", "Yellow",
-            "orange", "Orange");
+            "yellow", "Yellow");
 
-    public static void registerTeams(MinecraftServer server) {
+    public static void registerTeams(MinecraftServer server)
+    {
         Scoreboard scoreboard = server.getScoreboard();
 
-        for (String teamName : TEAMS.keySet()) {
+        for (String teamName : TEAMS.keySet())
+        {
             PlayerTeam playerTeam = scoreboard.getPlayerTeam(teamName);
 
-            if (playerTeam == null) {
+            if (playerTeam == null)
+            {
                 playerTeam = scoreboard.addPlayerTeam(teamName);
             }// end if
 
             playerTeam.setDisplayName(Component.literal(TEAMS.get(teamName)));
-
             playerTeam.setColor(Optional.of(getTeamColor(teamName)));
         }// end for
-    }// end registerTeams method
+    }// end registerTeam method
 
-    public static boolean addPlayer(MinecraftServer server, String playerName, String teamName) {
+    public static boolean addPlayer(MinecraftServer server, String playerName, String teamName)
+    {
         Scoreboard scoreboard = server.getScoreboard();
 
+        teamName = teamName.toLowerCase().trim();
+        playerName = playerName.trim();
+
+        // Check that the requested team exists
+        if (!TEAMS.containsKey(teamName))
+        {
+            return false;
+        }// end if
+
+        // Find the team
         PlayerTeam playerTeam = scoreboard.getPlayerTeam(teamName);
 
-        if (playerTeam == null) {
-            return false;
-        }
+        // Create it if it doesn't exist
+        if (playerTeam == null)
+        {
+            playerTeam = scoreboard.addPlayerTeam(teamName);
+            playerTeam.setDisplayName(Component.literal(TEAMS.get(teamName)));
+            playerTeam.setColor(Optional.of(getTeamColor(teamName)));
+        }// end if
 
-        if (playerTeam.getPlayers().contains(playerName)) {
-            return false;
-        }
+        // Already on this team
+        if (playerTeam.getPlayers().contains(playerName))
+        {
+            return true;
+        }// end if
 
-        if (playerTeam.getPlayers().size() >= 3) {
+        // Check team capacity
+        if (playerTeam.getPlayers().size() >= 4)
+        {
             return false;
-        }
+        }// end if
 
+        // Remove player from their previous team
         scoreboard.removePlayerFromTeam(playerName);
 
-        scoreboard.addPlayerToTeam(playerName, playerTeam);
+        // Assign player to the new team
+        return scoreboard.addPlayerToTeam(playerName, playerTeam);
+    }// end addPlayer method
 
-        return true;
+    public static boolean removePlayer(MinecraftServer server, String playerName)
+    {
+        Scoreboard scoreboard = server.getScoreboard();
+
+        playerName = playerName.trim();
+
+        // Remove player from their current team
+        return scoreboard.removePlayerFromTeam(playerName);
     }
 
     private static TeamColor getTeamColor(String team) {

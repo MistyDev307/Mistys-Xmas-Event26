@@ -152,19 +152,22 @@ public class GameVotingManager
         String winningGame = null;
         int highestVote = 0;
 
-        for (String gameName : VOTING_PLATFORMS.keySet())
+        for (VotingPlatform platform : VOTING_PLATFORMS.values())
         {
-            int currentVotes = votes.get(gameName);
+            if (!platform.available)
+                continue;
+
+            int currentVotes = votes.getOrDefault(platform.gameName, 0);
 
             if (currentVotes > highestVote)
             {
                 highestVote = currentVotes;
-                winningGame = gameName;
-            }// end if
-        }// end for
+                winningGame = platform.gameName;
+            }
+        }
 
         return winningGame;
-    }// end getWinningGame method
+    }
 
     public static String endVoting(MinecraftServer server)
     {
@@ -175,38 +178,51 @@ public class GameVotingManager
         int highestVote = 0;
         List<String> winningGames = new ArrayList<>();
 
-        for (String gameName : VOTING_PLATFORMS.keySet())
+        // Only check games that are still available
+        for (VotingPlatform platform : VOTING_PLATFORMS.values())
         {
-            int currentVotes = votes.get(gameName);
+            if (!platform.available)
+                continue;
+
+            int currentVotes = votes.getOrDefault(platform.gameName, 0);
 
             if (currentVotes > highestVote)
             {
                 highestVote = currentVotes;
 
                 winningGames.clear();
-                winningGames.add(gameName);
-            }// end if
-            else if (currentVotes == highestVote && currentVotes > 0 )
+                winningGames.add(platform.gameName);
+            }
+            else if (currentVotes == highestVote && currentVotes > 0)
             {
-                winningGames.add(gameName);
-            }// end else if
-        }// end for
+                winningGames.add(platform.gameName);
+            }
+        }
 
         if (winningGames.isEmpty())
         {
-            server.getPlayerList().broadcastSystemMessage(Component.literal("Nobody voted"),false);
+            server.getPlayerList().broadcastSystemMessage(
+                    Component.literal("Nobody voted"),
+                    false
+            );
 
             PLAYER_VOTES.clear();
             return null;
-        }// end if
+        }
 
-        String winningGame = winningGames.get(new  Random().nextInt(winningGames.size()));
+        String winningGame = winningGames.get(
+                new Random().nextInt(winningGames.size())
+        );
 
-        server.getPlayerList().broadcastSystemMessage(Component.literal("The next game is: " + winningGame),false);
+        server.getPlayerList().broadcastSystemMessage(
+                Component.literal("The next game is: " + winningGame),
+                false
+        );
 
         PLAYER_VOTES.clear();
+
         return winningGame;
-    }// end endVoting method
+    }
 
     public static void markGamesAsPlayed(MinecraftServer server, String gameName)
     {

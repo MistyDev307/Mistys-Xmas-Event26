@@ -44,4 +44,12 @@ public class PresentHuntTeleports
             teleportPlayer(player,lobbySpawn);
         }// end for
     }// end teleportEveryoneToLobby method
+
+    public static void teleportEveryone(MinecraftServer server,BlockPos position)
+    {
+        for (ServerPlayer player : server.getPlayerList().getPlayers())
+        {
+            teleportPlayer(player,position);
+        }// end for
+    }// end teleportEveryone method
 }// end class

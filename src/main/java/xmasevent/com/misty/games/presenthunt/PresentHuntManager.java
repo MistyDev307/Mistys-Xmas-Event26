@@ -17,6 +17,7 @@ import xmasevent.com.misty.tournament.TournamentLocations;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import xmasevent.com.misty.tournament.TournamentManager;
 import xmasevent.com.misty.tournament.TournamentLeaderboard;
+import xmasevent.com.misty.tournament.MusicManager;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -31,6 +32,12 @@ public class PresentHuntManager
     private static final Map<UUID, Long> HIDER_SURVIVAL_START = new HashMap<>();
     private static final Map<UUID, String> HIDER_TEAMS = new HashMap<>();
 
+
+    public static boolean isRoundRunning()
+    {
+        return roundRunning;
+    }// end isRoundRunning method
+
     public static Boolean start(MinecraftServer server)
     {
         String seekerTeam = PresentHuntRotation.getCurrentSeekerTeam();
@@ -40,9 +47,10 @@ public class PresentHuntManager
 
     public static Boolean start(MinecraftServer server, String seekerTeamName)
     {
+        MusicManager.playPresentHuntMusic(server);
         if (gameRunning)
         {
-            server.getPlayerList().broadcastSystemMessage(Component.literal("DEBUG GAME is already running"), false);
+
             return false;
         }// end if
 
@@ -51,13 +59,13 @@ public class PresentHuntManager
 
         if (hiderSpawn == null || seekerCageSpawn == null)
         {
-            server.getPlayerList().broadcastSystemMessage(Component.literal("DEBUG: Spawn locations are missing!"), false);
+
             return false;
         }// end if
 
         if (!assignRoles(server, seekerTeamName))
         {
-            server.getPlayerList().broadcastSystemMessage(Component.literal("DEBUG: Role assignment failed! Seeker team: " + seekerTeamName), false);
+
             return false;
         }// end if
 
@@ -71,14 +79,22 @@ public class PresentHuntManager
             ORIGINAL_GAME_MODES.put(player.getUUID(),player.gameMode.getGameModeForPlayer());
         }// end for
 
-        PresentHuntTeleports.teleportHiders(server, hiderSpawn);
-        PresentHuntTeleports.teleportSeekers(server, seekerCageSpawn);
-        applySeekerBlindness(server);
-        XMasMisty.COUNTDOWN.start(server,15,"Seekers released in ",PresentHuntManager::releaseSeekers);
+        BlockPos explorationSpawn = PresentHuntLocations.getExplorationSpawn();
+
+        if (explorationSpawn == null)
+        {
+            server.getPlayerList().broadcastSystemMessage(Component.literal("explorationSpawn is missing, game not found"), false);
+            return false;
+        }// end if
 
         completedRounds = 0;
         gameRunning = true;
-        roundRunning = true;
+        roundRunning = false;
+
+        PresentHuntTeleports.teleportEveryone(server, explorationSpawn);
+        server.getPlayerList().broadcastSystemMessage(Component.literal("You have 60 seconds to explore the map!"), false);
+
+        XMasMisty.COUNTDOWN.start(server,60,"Map exploration ends in",PresentHuntManager::beginHidingPhase);
 
 
         return true;
@@ -132,14 +148,7 @@ public class PresentHuntManager
 
         for (ServerPlayer player : server.getPlayerList().getPlayers())
         {
-            server.getPlayerList().broadcastSystemMessage(
-                    Component.literal(
-                            "DEBUG: Player " + player.getScoreboardName()
-                                    + " | Current team: " +
-                                    scoreboard.getPlayersTeam(player.getScoreboardName())
-                    ),
-                    false
-            );
+
             for (String teamName : TeamManager.TEAMS.keySet())
             {
                 PlayerTeam team = scoreboard.getPlayerTeam(teamName);
@@ -185,6 +194,7 @@ public class PresentHuntManager
 
     public static void releaseSeekers(MinecraftServer server)
     {
+        roundRunning = true;
         BlockPos releaseSpawn = PresentHuntLocations.getSeekerReleaseSpawn();
 
         if (releaseSpawn == null)
@@ -215,6 +225,7 @@ public class PresentHuntManager
 
     public static void endRound(MinecraftServer server, boolean seekersWon, boolean fullTimeSurvival)
     {
+
         if (!gameRunning || !roundRunning)
         {
             return;
@@ -242,7 +253,7 @@ public class PresentHuntManager
         PresentHuntRotation.advanceRotation();
         completedRounds++;
 
-        if (completedRounds >= 6)
+        if (completedRounds >= 5)
         {
             endGame(server);
             return;
@@ -328,18 +339,19 @@ public class PresentHuntManager
         PresentHuntTeleports.teleportEveryoneToLobby(server);
 
         server.getPlayerList().broadcastSystemMessage(Component.literal("Present Hunt has finished!"),false);
-        server.getPlayerList().broadcastSystemMessage(Component.literal("DEBUG: endGame() called. Completed rounds: " + completedRounds),false);
+
         TournamentManager.finishCurrentGame(server);
     }// end endGame method
 
     public static void startNextRound(MinecraftServer server)
     {
+
         if (!gameRunning || roundRunning)
         {
             return;
         }// end if
-
-        if (completedRounds >= 6)
+        MusicManager.playPresentHuntMusic(server);
+        if (completedRounds >= 5)
         {
             endGame(server);
             return;
@@ -347,16 +359,12 @@ public class PresentHuntManager
 
         String seekerTeam = PresentHuntRotation.getCurrentSeekerTeam();
 
-        server.getPlayerList().broadcastSystemMessage(
-                Component.literal("DEBUG: Starting round " + (completedRounds + 1) + ". Seeker team: " + seekerTeam.toUpperCase()),false);
+
 
         restorePlayers(server);
 
         if (!assignRoles(server, seekerTeam))
         {
-            server.getPlayerList().broadcastSystemMessage(
-                            Component.literal("DEBUG: Failed to assign roles for " + seekerTeam.toUpperCase()
-                            + ". Check that this team has players and the other teams have hiders."),false);
             endGame(server);
             return;
         }// end if
@@ -378,7 +386,7 @@ public class PresentHuntManager
         PresentHuntTeleports.teleportSeekers(server, seekerCageSpawn);
 
         applySeekerBlindness(server);
-        roundRunning = true;
+        roundRunning = false;
 
         XMasMisty.COUNTDOWN.start(server,15,"Seekers released in", PresentHuntManager::releaseSeekers);
 
@@ -399,47 +407,70 @@ public class PresentHuntManager
         }// end for
     }// end startSurvivalTracking method
 
-    public static void awardHiderSurvival(MinecraftServer server,UUID hider, Boolean fullSurvivalBonus)
+    public static void awardHiderSurvival(MinecraftServer server, UUID hider, Boolean fullSurvivalBonus)
     {
         Long startTime = HIDER_SURVIVAL_START.remove(hider);
 
         if (startTime == null)
         {
             return;
-        }// end if
-
-        String teamName = HIDER_TEAMS.get(hider);
-
-        if (teamName == null)
-        {
-            return;
         }
 
         long elapsedTime = server.overworld().getGameTime() - startTime;
 
-        int completedIntervals = (int)(elapsedTime / 200);
-        int points = completedIntervals * 2;
+        int completedIntervals = (int)(elapsedTime / 1200);
+        int points = completedIntervals;
 
         if (fullSurvivalBonus)
         {
             points += 5;
-        }// end if
+        }
 
         if (points > 0)
         {
-            TournamentLeaderboard.awardPoints(server, teamName, points);
-        }// end if
-    }// end awardHiderSurvival method
+            ServerPlayer player = server.getPlayerList().getPlayer(hider);
 
-    public static void awardSeekerPoints (MinecraftServer server, ServerPlayer seeker)
+            if (player != null)
+            {
+                TournamentLeaderboard.awardIndividualPoints(
+                        server,
+                        player.getScoreboardName(),
+                        points
+                );
+            }
+        }
+    }
+
+    public static void awardSeekerPoints(MinecraftServer server, ServerPlayer seeker)
     {
-        PlayerTeam team = server.getScoreboard().getPlayersTeam(seeker.getScoreboardName());
+        TournamentLeaderboard.awardIndividualPoints(
+                server,
+                seeker.getScoreboardName(),
+                10
+        );
+    }
 
-        if (team == null)
+    public static void beginHidingPhase(MinecraftServer server)
+    {
+        if (!gameRunning)
         {
             return;
         }// end if
 
-        TournamentLeaderboard.awardPoints(server, team.getName(), 10);
-    }// end awardSeekerPoints method
+        BlockPos hiderSpawn = PresentHuntLocations.getHiderSpawn();
+        BlockPos seekerCageSpawn = PresentHuntLocations.getSeekerSpawnCage();
+
+        if (hiderSpawn == null || seekerCageSpawn == null)
+        {
+            endGame(server);
+        }// end if
+        PresentHuntTeleports.teleportHiders(server, hiderSpawn);
+        PresentHuntTeleports.teleportSeekers(server, seekerCageSpawn);
+
+        applySeekerBlindness(server);
+
+        server.getPlayerList().broadcastSystemMessage(Component.literal("Time to hide"),false);
+
+        XMasMisty.COUNTDOWN.start(server,15,"Seekers released in", PresentHuntManager::releaseSeekers);
+    }// end beginHidingPhase method
 }// end class

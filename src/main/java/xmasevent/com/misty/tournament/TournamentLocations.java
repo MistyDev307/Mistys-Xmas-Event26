@@ -4,7 +4,7 @@ import net.minecraft.core.BlockPos;
 
 public class TournamentLocations
 {
-    private static final BlockPos LOBBY_SPAWN = new BlockPos(0, 0, 0);
+    private static final BlockPos LOBBY_SPAWN = new BlockPos(0, -60, 0);
 
     public static BlockPos getLobbySpawn()
     {
